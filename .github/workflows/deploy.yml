@@ -32,8 +32,6 @@ jobs:
         env:
           # Site lives at https://<user>.github.io/<repo>/
           VITE_BASE: /${{ github.event.repository.name }}/
-          # Backend URL, set under Settings > Secrets and variables > Actions > Variables
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
       # Lets deep links like /TradeMind-AI/trade load the app instead of GitHub's 404 page
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
