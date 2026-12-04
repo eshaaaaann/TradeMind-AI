@@ -21,7 +21,10 @@ TICKER_RE = re.compile(r'^[A-Z][A-Z0-9.\-]{0,9}$')
 
 # Finnhub market-news category per UI tab, plus keywords that narrow the general feed
 CATEGORY_SOURCES = {
-    'business': ('general', []),
+    'business': ('general', ['market', 'stock', 'share', 'earnings', 'economy', 'economic', 'fed', 'rate', 'inflation',
+                             'bank', 'invest', 'trade', 'tariff', 'oil', 'profit', 'revenue', 'sales', 'ipo', 'merger',
+                             'acqui', 'deal', 'ceo', 'dollar', 'bond', 'nasdaq', 'dow', 's&p', 'wall street', 'company',
+                             'retail', 'jobs', 'gdp', 'price']),
     'markets': ('general', ['market', 'stock', 'index', 's&p', 'nasdaq', 'dow', 'yield', 'bond', 'fed', 'rate', 'treasur']),
     'stocks': ('general', ['stock', 'share', 'earnings', 'revenue', 'profit', 'guidance', 'ipo', 'dividend']),
     'technology': ('general', ['tech', 'ai', 'chip', 'semiconductor', 'software', 'apple', 'nvidia', 'microsoft',
