@@ -1,5 +1,22 @@
-node_modules
-dist
-*.local
-.DS_Store
+# secrets
+.env
+.env.*
+!.env.example
+
+# dependencies / builds
+node_modules/
+dist/
+venv/
+.venv/
+__pycache__/
+*.pyc
+.vite/
+
+# local-only folders and stray files
+_backup_before_redesign/
+backend/frontend/
+backend/nul
+backend/$(.FullName)
+.vscode/
 *.log
+.DS_Store
