@@ -79,8 +79,8 @@ export default function NewsPage() {
         meta={
           news.data
             ? news.data.live
-              ? 'Live headlines from NewsAPI, each scored for sentiment'
-              : 'Sample headlines. Add a NewsAPI key to the backend for live news.'
+              ? 'Live headlines from Finnhub, each scored for sentiment'
+              : 'Sample headlines. Add a Finnhub key to the backend for live news.'
             : 'Financial headlines, each scored for sentiment'
         }
       />

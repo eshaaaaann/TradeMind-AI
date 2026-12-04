@@ -29,5 +29,7 @@ MongoDB must be running locally (`mongodb://localhost:27017`) or `MONGO_URI` mus
 
 - Every push to `main` rebuilds the frontend and publishes it to GitHub Pages (`.github/workflows/deploy.yml`).
 - The frontend calls the backend URL in `frontend/.env.production` (`VITE_API_URL`).
-- The backend is deployed on Render from `render.yaml`. Set `MONGO_URI`, `FINNHUB_API_KEY` and `NEWS_API_KEY` in Render.
+- The backend is deployed on Render from `render.yaml`. Set `MONGO_URI` and `FINNHUB_API_KEY` in Render.
+- Finnhub's free key gives live prices and real-time news. Price-history charts need a paid Finnhub plan,
+  so on the free key the chart history is simulated and ends at the real current price.
   Render's free plan sleeps when idle, so the first request after a while can take about a minute.

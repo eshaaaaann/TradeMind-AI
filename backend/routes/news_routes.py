@@ -1,21 +1,32 @@
 from flask import Blueprint, request, jsonify
 import requests
 import os
-from datetime import datetime, timedelta
+import re
+import time
+from datetime import datetime, timedelta, timezone
 
 from services.finbert_service import analyze_text
 
 bp = Blueprint('news', __name__)
 
-NEWS_API_KEY = os.getenv('NEWS_API_KEY', 'demo') or 'demo'
+# Live news comes from Finnhub (free plan: real-time market and company news).
+# With no key ('demo') the feed falls back to simulated articles.
+FINNHUB_API_KEY = os.getenv('FINNHUB_API_KEY', 'demo') or 'demo'
+NEWS_LIVE = FINNHUB_API_KEY != 'demo'
 PAGE_SIZE = 10
+NEWS_TTL_SECONDS = 300  # Finnhub free plan allows 60 calls/minute; cache to stay well under it
+_news_cache = {}
 
-CATEGORY_QUERIES = {
-    'business': 'stock market',
-    'technology': 'tech stocks',
-    'markets': 'stock market OR bond yields',
-    'crypto': 'bitcoin OR cryptocurrency',
-    'stocks': 'stocks earnings',
+TICKER_RE = re.compile(r'^[A-Z][A-Z0-9.\-]{0,9}$')
+
+# Finnhub market-news category per UI tab, plus keywords that narrow the general feed
+CATEGORY_SOURCES = {
+    'business': ('general', []),
+    'markets': ('general', ['market', 'stock', 'index', 's&p', 'nasdaq', 'dow', 'yield', 'bond', 'fed', 'rate', 'treasur']),
+    'stocks': ('general', ['stock', 'share', 'earnings', 'revenue', 'profit', 'guidance', 'ipo', 'dividend']),
+    'technology': ('general', ['tech', 'ai', 'chip', 'semiconductor', 'software', 'apple', 'nvidia', 'microsoft',
+                               'google', 'alphabet', 'meta', 'amazon', 'tesla', 'cloud']),
+    'crypto': ('crypto', []),
 }
 
 
@@ -30,50 +41,92 @@ def _sentiment_from_score(score):
 
 
 def _convert_article(article):
-    title = article.get('title') or ''
-    description = article.get('description') or ''
+    """Finnhub article -> the shape the frontend expects."""
+    title = (article.get('headline') or '').strip()
+    description = (article.get('summary') or '').strip()
     result = analyze_text(f'{title} {description}'[:500])
+    ts = article.get('datetime') or 0
+    published = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat().replace('+00:00', 'Z') if ts else ''
     return {
         'title': title,
-        'source': (article.get('source') or {}).get('name') or 'Unknown',
-        'author': article.get('author') or '',
+        'source': article.get('source') or 'Unknown',
+        'author': '',
         'url': article.get('url') or '',
-        'published_at': article.get('publishedAt') or '',
+        'published_at': published,
         'description': description,
-        'content': article.get('content') or '',
-        'image_url': article.get('urlToImage') or '',
+        'content': description,
+        'image_url': article.get('image') or '',
         'sentiment': _sentiment_from_score(result['score']),
     }
 
 
+def _finnhub_get(path, params):
+    """GET a Finnhub endpoint with a short cache. Returns a list, or None on any failure."""
+    key = (path, tuple(sorted(params.items())))
+    cached = _news_cache.get(key)
+    now = time.time()
+    if cached and now - cached[0] < NEWS_TTL_SECONDS:
+        return cached[1]
+    try:
+        resp = requests.get(
+            f'https://finnhub.io/api/v1/{path}',
+            params={**params, 'token': FINNHUB_API_KEY},
+            timeout=8,
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        if not isinstance(data, list):
+            return None
+        _news_cache[key] = (now, data)
+        return data
+    except Exception:
+        return None
+
+
+def _company_news(symbol):
+    today = datetime.utcnow().date()
+    return _finnhub_get('company-news', {
+        'symbol': symbol,
+        'from': (today - timedelta(days=7)).isoformat(),
+        'to': today.isoformat(),
+    })
+
+
+def _matches(article, words):
+    text = f"{article.get('headline') or ''} {article.get('summary') or ''}".lower()
+    # Match at word starts so 'ai' finds "AI chips" but not "said"
+    return any(re.search(r'\b' + re.escape(w), text) for w in words)
+
+
 def fetch_financial_news(query='', category='business', page=1):
-    """Fetch from NewsAPI; fall back to simulated articles on any failure or empty result."""
-    if NEWS_API_KEY != 'demo':
-        try:
-            q = query.strip() or CATEGORY_QUERIES.get(category, 'stock market')
-            resp = requests.get(
-                'https://newsapi.org/v2/everything',
-                params={
-                    'q': q,
-                    'apiKey': NEWS_API_KEY,
-                    'pageSize': PAGE_SIZE,
-                    'page': page,
-                    'sortBy': 'publishedAt',
-                    'language': 'en',
-                },
-                timeout=8,
-            )
-            data = resp.json()
-            if data.get('status') == 'ok':
-                articles = [
-                    a for a in data.get('articles', [])
-                    if a.get('title') and a.get('title') != '[Removed]'
-                ]
-                if articles:
-                    total = int(data.get('totalResults') or 0)
-                    return [_convert_article(a) for a in articles], page * PAGE_SIZE < min(total, 100)
-        except Exception:
-            pass
+    """Live news from Finnhub; falls back to simulated articles if there's no key or Finnhub fails."""
+    if NEWS_LIVE:
+        q = (query or '').strip()
+        raw = None
+        if q and TICKER_RE.match(q.upper()) and len(q) <= 5:
+            # Looks like a ticker (AAPL, TSLA): company news for that symbol
+            raw = _company_news(q.upper())
+        if raw is None or (q and not raw):
+            feed, keywords = CATEGORY_SOURCES.get(category, ('general', []))
+            if q:
+                feed, keywords = 'general', [w for w in q.lower().split() if w]
+            raw = _finnhub_get('news', {'category': feed})
+            if raw is not None and keywords:
+                narrowed = [a for a in raw if _matches(a, keywords)]
+                # A search shows only matches; a tab falls back to the whole feed if too few match
+                raw = narrowed if (q or len(narrowed) >= PAGE_SIZE) else raw
+        if raw is not None:
+            seen, articles = set(), []
+            for a in sorted(raw, key=lambda a: a.get('datetime') or 0, reverse=True):
+                title = (a.get('headline') or '').strip()
+                if not title or title in seen:
+                    continue
+                seen.add(title)
+                articles.append(a)
+            start = (page - 1) * PAGE_SIZE
+            chunk = articles[start:start + PAGE_SIZE]
+            return [_convert_article(a) for a in chunk], start + PAGE_SIZE < len(articles)
     return _simulate_news(query, category, page)
 
 
@@ -120,8 +173,8 @@ def _simulate_news(query='', category='business', page=1):
             'published_at': published.isoformat() + 'Z',
             'description': f'Sample article for the demo feed. {title}.',
             'content': (
-                f'{title}. This is simulated coverage generated because no NewsAPI key is configured. '
-                'Add NEWS_API_KEY to backend/.env to load live headlines.'
+                f'{title}. This is simulated coverage generated because no Finnhub key is configured. '
+                'Add FINNHUB_API_KEY to backend/.env to load live headlines.'
             ),
             'image_url': '',
             'sentiment': _sentiment_from_score(score),
@@ -156,7 +209,7 @@ def get_financial_news():
         'total': len(articles),
         'page': page,
         'has_more': has_more,
-        'live': NEWS_API_KEY != 'demo' and not any(a.get('simulated') for a in articles),
+        'live': NEWS_LIVE and not any(a.get('simulated') for a in articles),
     })
 
 
