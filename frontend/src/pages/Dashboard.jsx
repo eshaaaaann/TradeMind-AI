@@ -12,7 +12,7 @@ import SilentBoundary from '../components/SilentBoundary'
 
 const MoodGradient = lazy(() => import('../components/MoodGradient'))
 
-// Flask sorts JSON keys, so the display order is fixed here
+// Fixed display order, whatever order the API lists the indices in
 const INDEX_ORDER = ['SPY', 'QQQ', 'DIA', 'IWM']
 const CHART_DEFAULTS = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'TSLA', 'AMZN']
 

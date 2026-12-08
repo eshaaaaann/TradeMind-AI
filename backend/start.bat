@@ -1,10 +1,15 @@
 @echo off
-rem Starts the TradeMind API on http://localhost:5000 using the project's virtual environment.
+rem Starts the TradeMind API (Node.js) on http://localhost:5000
 cd /d "%~dp0"
-if not exist venv\Scripts\python.exe (
-  echo Creating virtual environment...
-  python -m venv venv
-  venv\Scripts\python.exe -m pip install flask flask-cors flask-jwt-extended pymongo python-dotenv requests
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Node.js is not installed. Install the LTS version from https://nodejs.org and try again.
+  pause
+  exit /b 1
 )
-venv\Scripts\python.exe app.py
+if not exist node_modules (
+  echo Installing backend packages...
+  call npm install
+)
+call npm start
 pause

@@ -3,7 +3,7 @@
 AI-powered market intelligence and virtual trading simulator.
 
 - **Frontend:** React, Vite, Tailwind CSS, Recharts (`frontend/`). Hosted on GitHub Pages.
-- **Backend:** Flask, MongoDB (`backend/`). Hosted on Render (see `render.yaml`).
+- **Backend:** Node.js, Express, MongoDB (`backend/`). Hosted on Render (see `render.yaml`).
 
 Live site: https://eshaaaaann.github.io/TradeMind-AI/
 
@@ -12,10 +12,9 @@ Live site: https://eshaaaaann.github.io/TradeMind-AI/
 ```bash
 # backend (Windows): double-click backend/start.bat, or
 cd backend
-python -m venv venv && venv\Scripts\activate
-pip install -r requirements.txt
+npm install
 copy .env.example .env   # then fill in your keys
-python app.py            # http://localhost:5000
+npm start                # http://localhost:5000  (npm test runs the API tests)
 
 # frontend
 cd frontend
@@ -24,6 +23,7 @@ npm run dev              # http://localhost:5173
 ```
 
 MongoDB must be running locally (`mongodb://localhost:27017`) or `MONGO_URI` must point to MongoDB Atlas.
+No MongoDB? `npm run demo` in `backend` runs the API on an in-memory database that resets when it stops.
 
 ## Deployment
 

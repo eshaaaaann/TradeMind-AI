@@ -1,16 +1,16 @@
-# Render Blueprint for the TradeMind Flask API (free plan)
+# Render Blueprint for the TradeMind API (Node.js / Express, free plan)
 services:
   - type: web
     name: trademind-api
-    runtime: python
+    runtime: node
     plan: free
     rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    buildCommand: npm ci
+    startCommand: npm start
     healthCheckPath: /
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.8
+      - key: NODE_VERSION
+        value: "22"
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: MONGO_URI
