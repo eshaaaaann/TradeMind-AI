@@ -28,8 +28,8 @@ export default function Sidebar({ onNavigate }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center px-5">
-        <Logo />
+      <div className="flex h-20 items-center px-5">
+        <Logo fit />
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">

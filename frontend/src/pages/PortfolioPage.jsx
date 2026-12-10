@@ -210,9 +210,9 @@ export default function PortfolioPage() {
         <GradientPanel
           score={p ? returnToScore(p.total_return_percent) : null}
           className="lg:col-span-5"
-          contentClassName="flex min-h-[260px] flex-col justify-end p-3 pt-16"
+          contentClassName="min-h-[200px] p-2"
         >
-          <LiquidGlass radius={12} tint={0.3} className="p-5">
+          <LiquidGlass radius={6} tint={0.3} className="flex flex-1 flex-col justify-center p-5">
             {!p ? (
               <div className="space-y-3"><Skeleton className="h-4 w-28" /><Skeleton className="h-10 w-52" /><Skeleton className="h-4 w-40" /></div>
             ) : (

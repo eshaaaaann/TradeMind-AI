@@ -200,8 +200,8 @@ export default function NewsPage() {
               {selected.author && <span>{selected.author}</span>}
               <span>{dateTime(selected.published_at)}</span>
             </div>
-            <GradientPanel score={selected.sentiment?.score ?? 0} rounded="rounded-ctl" className="mt-4" contentClassName="p-3 pt-16">
-              <LiquidGlass radius={8} tint={0.3} className="p-4">
+            <GradientPanel score={selected.sentiment?.score ?? 0} rounded="rounded-ctl" className="mt-4" contentClassName="p-1">
+              <LiquidGlass radius={4} tint={0.3} className="flex-1 p-4">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-fg-2">Headline sentiment</span>
                   <SentimentTag sentiment={selected.sentiment} />

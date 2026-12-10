@@ -23,7 +23,7 @@ export default function GradientPanel({ score, as: Tag = 'section', rounded = 'r
           </SilentBoundary>
         </div>
       )}
-      <div className={cx('relative h-full', contentClassName)}>{children}</div>
+      <div className={cx('relative flex h-full flex-col', contentClassName)}>{children}</div>
     </Tag>
   )
 }

@@ -344,8 +344,8 @@ export default function TradePage() {
             )}
           </Panel>
 
-          <GradientPanel score={sentiment.data?.sentiment_score ?? null} contentClassName="flex min-h-[300px] flex-col justify-end p-3 pt-20">
-            <LiquidGlass radius={12} tint={0.3} className="p-5">
+          <GradientPanel score={sentiment.data?.sentiment_score ?? null} contentClassName="p-2">
+            <LiquidGlass radius={6} tint={0.3} className="flex-1 p-5">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-md font-medium text-fg">News sentiment</h2>
                 <Ticker className="text-sm text-fg-2">{symbol}</Ticker>
