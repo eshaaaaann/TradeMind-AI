@@ -27,7 +27,7 @@ function MarketMood({ scores, error, loading }) {
   const positive = scores ? scores.filter((s) => s.sentiment_score > 0).length : 0
 
   return (
-    <section className="relative min-h-[300px] overflow-hidden rounded-panel border border-line bg-ink-900" aria-label="Market mood">
+    <section className="relative h-full min-h-[300px] overflow-hidden rounded-panel border border-line bg-ink-900" aria-label="Market mood">
       {avg !== null && (
         <div className="absolute inset-0" aria-hidden>
           <SilentBoundary>
@@ -38,7 +38,7 @@ function MarketMood({ scores, error, loading }) {
         </div>
       )}
 
-      <div className="relative flex h-full min-h-[300px] flex-col justify-end p-4 pt-20 sm:p-5 sm:pt-20">
+      <div className="relative flex h-full min-h-[300px] flex-col p-2">
         {error ? (
           <Notice tone="error" className="max-w-md">{error}</Notice>
         ) : loading && !scores ? (
@@ -48,15 +48,18 @@ function MarketMood({ scores, error, loading }) {
             <Skeleton className="h-4 w-72" />
           </div>
         ) : (
-          <LiquidGlass radius={14} tint={0.3} className="w-full max-w-[460px] p-5">
-            <div className="text-sm text-fg-2">Market mood today</div>
-            <div className="mt-1 text-3xl font-medium tracking-tight text-fg">{sentimentLabel(avg)}</div>
-            <p className="num mt-2 text-sm text-fg-2">
-              News sentiment averages {fmtScore(avg)}, with {positive} of {scores.length} tracked symbols positive
-            </p>
-            <SentimentScale value={avg} size="lg" showEnds className="mt-4" />
+          <LiquidGlass radius={6} tint={0.3} className="flex flex-1 flex-col justify-between gap-6 p-5 sm:p-6">
+            <div>
+              <div className="text-sm text-fg-2">Market mood today</div>
+              <div className="mt-1 text-4xl font-medium tracking-tight text-fg">{sentimentLabel(avg)}</div>
+              <p className="num mt-2 text-sm text-fg-2">
+                News sentiment averages {fmtScore(avg)}, with {positive} of {scores.length} tracked symbols positive
+              </p>
+            </div>
+            <div className="grid gap-5 border-t border-white/10 pt-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-end md:gap-8">
+            <SentimentScale value={avg} size="lg" showEnds />
             {top && bottom && (
-              <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-4 text-sm">
+              <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <div className="text-fg-3">Most positive</div>
                   <div className="num mt-0.5 flex items-baseline gap-2">
@@ -73,6 +76,7 @@ function MarketMood({ scores, error, loading }) {
                 </div>
               </div>
             )}
+            </div>
           </LiquidGlass>
         )}
       </div>

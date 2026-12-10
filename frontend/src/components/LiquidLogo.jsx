@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LogoMark } from './Logo'
+import { LogoMark, lockupMetrics, WORDMARK, FONT } from './Logo'
 
 /*
  * Liquid-metal logo, ported from collidingScopes/liquid-logo (MIT, credit to the
@@ -175,8 +175,6 @@ const LOCKUP_PARAMS = {
   minAlpha: 1,
 }
 
-const WORDMARK = 'TradeMind AI'
-const FONT = (px) => `600 ${px}px "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif`
 
 /** Candlestick mark in its 24-unit grid (bounding box x 6–18, y 3–20), drawn into a square at (x, y) */
 function paintMark(ctx, x, y, size) {
@@ -202,16 +200,6 @@ function paintMark(ctx, x, y, size) {
   rr(6.1, 9.6, 4.8, 6.8, 1.2)
   rr(13.1, 5.6, 4.8, 7.8, 1.2)
   ctx.restore()
-}
-
-/** Layout of the lockup in CSS pixels for a given height */
-function lockupMetrics(height) {
-  const ctx = document.createElement('canvas').getContext('2d')
-  const fontPx = height * 0.7
-  ctx.font = FONT(fontPx)
-  const textWidth = ctx.measureText(WORDMARK).width
-  const gap = height * 0.34
-  return { fontPx, gap, width: Math.ceil(height + gap + textWidth + height * 0.08) }
 }
 
 function paintTexture(variant, w, h) {

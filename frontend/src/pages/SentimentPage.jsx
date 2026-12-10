@@ -108,8 +108,8 @@ export default function SentimentPage() {
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-12">
-        <GradientPanel score={a?.sentiment_score ?? null} className="lg:col-span-4" contentClassName="flex min-h-[380px] flex-col justify-end p-3 pt-24 sm:p-4 sm:pt-24">
-          <LiquidGlass radius={12} tint={0.3} className="p-5">
+        <GradientPanel score={a?.sentiment_score ?? null} className="lg:col-span-4" contentClassName="p-2">
+          <LiquidGlass radius={6} tint={0.3} className="flex-1 p-5">
             {analysis.error ? (
               <Notice tone="error">{analysis.error}</Notice>
             ) : !a ? (

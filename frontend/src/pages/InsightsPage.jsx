@@ -42,12 +42,13 @@ function MarketSummary() {
           <div className="space-y-3"><Skeleton className="h-8 w-64" /><Skeleton className="h-4" /><Skeleton className="h-24" /></div>
         ) : (
           <div className="grid gap-6 xl:grid-cols-2">
-            <GradientPanel score={s.overall_sentiment.score} contentClassName="flex min-h-[360px] flex-col justify-end p-3 pt-20">
-              <LiquidGlass radius={12} tint={0.3} className="p-5">
+            <GradientPanel score={s.overall_sentiment.score} contentClassName="p-2">
+              <LiquidGlass radius={6} tint={0.3} className="flex flex-1 flex-col p-5">
                 <div className="text-sm text-fg-2">Overall tone is {s.overall_sentiment.tone}</div>
                 <div className="mt-1 text-2xl font-medium tracking-tight text-fg">{sentenceCase(s.overall_sentiment.label)}</div>
                 <SentimentScale value={s.overall_sentiment.score} size="lg" showEnds className="mt-4" />
-                <ul className="mt-4 space-y-1.5 border-t border-white/10 pt-4 text-sm text-fg-2">
+                <div className="min-h-4 flex-1" aria-hidden />
+                <ul className="space-y-1.5 border-t border-white/10 pt-4 text-sm text-fg-2">
                   {s.observations.map((o) => (
                     <li key={o} className="flex gap-2">
                       <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-fg-3" aria-hidden />
