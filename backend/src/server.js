@@ -1,6 +1,6 @@
 import { createApp } from './app.js'
 import { config } from './config.js'
-import { pingDatabase, getClient } from './db.js'
+import { pingDatabase, getClient, ensureIndexes } from './db.js'
 import { checkUser, usersWithPending } from './services/orders.js'
 
 const app = createApp()
@@ -10,6 +10,7 @@ const server = app.listen(config.port, async () => {
   // Say clearly at startup whether MongoDB is reachable, instead of failing on the first request
   try {
     await pingDatabase()
+    if (!process.env.TM_MEMORY_DB) await ensureIndexes()
     if (!process.env.TM_MEMORY_DB) console.log(' * MongoDB: connected')
   } catch {
     console.log(`\n * MongoDB: NOT REACHABLE at ${config.mongoUri.replace(/\/\/[^@/]*@/, '//***@')}`)

@@ -7,12 +7,22 @@ import { STARTING_CASH } from '../services/portfolioService.js'
 
 const router = Router()
 
-// SHA-256 hex, the same scheme the Flask version used, so existing accounts can still sign in
-const hashPassword = (password) => crypto.createHash('sha256').update(String(password)).digest('hex')
-const verifyPassword = (password, hashed) => {
-  const a = Buffer.from(hashPassword(password))
-  const b = Buffer.from(String(hashed || ''))
+// New passwords: salted scrypt ("scrypt$salt$hash"). Old accounts from the Flask version have unsalted SHA-256 hex;
+// they still sign in and are upgraded to scrypt on that login.
+const legacyHash = (password) => crypto.createHash('sha256').update(String(password)).digest('hex')
+const hashPassword = (password) => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  return `scrypt$${salt}$${crypto.scryptSync(String(password), salt, 64).toString('hex')}`
+}
+const safeEqual = (x, y) => {
+  const a = Buffer.from(x)
+  const b = Buffer.from(String(y || ''))
   return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+const verifyPassword = (password, hashed) => {
+  const [scheme, salt, hash] = String(hashed || '').split('$')
+  if (scheme === 'scrypt') return safeEqual(crypto.scryptSync(String(password), salt, 64).toString('hex'), hash)
+  return safeEqual(legacyHash(password), hashed)
 }
 
 function publicUser(user) {
@@ -58,7 +68,13 @@ router.post('/register', async (req, res) => {
 
   const now = new Date()
   const user = { username, email, password: hashPassword(password), created_at: now, role: 'user' }
-  const { insertedId } = await users().insertOne(user)
+  let insertedId
+  try {
+    ;({ insertedId } = await users().insertOne(user))
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ error: 'That username or email is already registered' })
+    throw err
+  }
   const userId = String(insertedId)
 
   await portfolios().insertOne({
@@ -88,6 +104,9 @@ router.post('/login', async (req, res) => {
   if (!user || !verifyPassword(data.password, user.password)) {
     return res.status(401).json({ error: 'Username or password is incorrect' })
   }
+  if (!String(user.password).startsWith('scrypt$')) {
+    await users().updateOne({ _id: user._id }, { $set: { password: hashPassword(data.password) } })
+  }
   return res.json({
     message: 'Login successful',
     access_token: createToken(String(user._id)),
@@ -113,8 +132,9 @@ router.put('/update-password', requireAuth, async (req, res) => {
   if (!user || !verifyPassword(current, user.password)) {
     return res.status(400).json({ error: 'Current password is incorrect' })
   }
-  await users().updateOne({ _id: user._id }, { $set: { password: hashPassword(next) } })
-  return res.json({ message: 'Password updated' })
+  await users().updateOne({ _id: user._id }, { $set: { password: hashPassword(next), password_changed_at: new Date() } })
+  // The old token (and any stolen copy) stops working; hand back a fresh one for this session
+  return res.json({ message: 'Password updated', access_token: createToken(String(user._id)) })
 })
 
 export default router

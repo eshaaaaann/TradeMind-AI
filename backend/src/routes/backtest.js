@@ -7,7 +7,8 @@ import { Router } from 'express'
 import { optionalAuth, requireAuth } from '../middleware/auth.js'
 import { backtests } from '../db.js'
 import { getCandles, hashSymbol } from '../services/marketData.js'
-import { round, hashString, clamp, serialize, toObjectId } from '../utils/common.js'
+import { rateLimit } from '../middleware/rateLimit.js'
+import { round, hashString, clamp, serialize, toObjectId, SYMBOL_RE } from '../utils/common.js'
 
 const router = Router()
 const START_CASH = 10000
@@ -155,7 +156,7 @@ async function runSentimentCross(symbol, startDate, endDate, params) {
 
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
 
-router.post('/run', optionalAuth, async (req, res) => {
+router.post('/run', optionalAuth, rateLimit({ windowMs: 60_000, max: 20, message: 'Too many backtests. Wait a minute.' }), async (req, res) => {
   const data = req.body || {}
   for (const field of ['strategy', 'symbol', 'start_date', 'end_date']) {
     if (!data[field]) return res.status(400).json({ error: `${field} is required` })
@@ -163,9 +164,13 @@ router.post('/run', optionalAuth, async (req, res) => {
 
   const strategy = String(data.strategy)
   const symbol = String(data.symbol).toUpperCase()
+  if (!SYMBOL_RE.test(symbol)) return res.status(400).json({ error: 'Invalid symbol' })
   const startDate = String(data.start_date)
   const endDate = String(data.end_date)
-  const params = data.params && typeof data.params === 'object' && !Array.isArray(data.params) ? data.params : {}
+  const rawParams = data.params && typeof data.params === 'object' && !Array.isArray(data.params) ? data.params : {}
+  // Only the numbers the strategies use are kept, so callers cannot store arbitrary data
+  const params = {}
+  for (const k of ['fast_period', 'slow_period', 'threshold']) if (rawParams[k] !== undefined) params[k] = Number(rawParams[k])
 
   if (strategy === 'ma_crossover') {
     const fast = Number(params.fast_period ?? 10)
@@ -197,8 +202,9 @@ router.post('/run', optionalAuth, async (req, res) => {
   // Saving history is optional: a database hiccup should not throw away the result
   let resultId = null
   try {
+    if (!req.userId) throw new Error('anonymous runs are not saved')
     const { insertedId } = await backtests().insertOne({
-      user_id: req.userId || 'anonymous',
+      user_id: req.userId,
       strategy,
       symbol,
       params,
@@ -228,15 +234,15 @@ router.post('/run', optionalAuth, async (req, res) => {
   })
 })
 
-router.get('/results/:id', async (req, res) => {
+router.get('/results/:id', requireAuth, async (req, res) => {
   const oid = toObjectId(req.params.id)
-  const doc = oid ? await backtests().findOne({ _id: oid }) : null
+  const doc = oid ? await backtests().findOne({ _id: oid, user_id: req.userId }) : null
   if (!doc) return res.status(404).json({ error: 'Backtest result not found' })
   return res.json(serialize(doc))
 })
 
 router.get('/history', requireAuth, async (req, res) => {
-  const docs = await backtests().find({ user_id: req.userId }).sort({ created_at: -1 }).toArray()
+  const docs = await backtests().find({ user_id: req.userId }).sort({ created_at: -1 }).limit(100).toArray()
   return res.json(
     docs.map((d) => ({
       result_id: String(d._id),

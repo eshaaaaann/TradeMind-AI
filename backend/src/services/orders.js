@@ -7,7 +7,7 @@
  * (as long as the server is awake).
  */
 import { orders, alerts } from '../db.js'
-import { getPrice } from './marketData.js'
+import { getPrice, getTradePrice } from './marketData.js'
 import { execute, money } from './tradeEngine.js'
 
 /** limit buy: price at or below the limit; limit sell: at or above; stop-loss sell: at or below the stop */
@@ -31,11 +31,11 @@ export async function checkUser(userId) {
     alerts().find({ user_id: userId, status: 'active' }).toArray(),
   ])
   const symbols = [...new Set([...openOrders, ...activeAlerts].map((x) => x.symbol))]
-  const prices = Object.fromEntries(await Promise.all(symbols.map(async (s) => [s, await getPrice(s)])))
+  const prices = Object.fromEntries(await Promise.all(symbols.map(async (s) => [s, await getTradePrice(s)])))
 
   for (const o of openOrders) {
     const price = prices[o.symbol]
-    if (!orderTriggered(o, price)) continue
+    if (price == null || !orderTriggered(o, price)) continue
     // Claim the order first so a second check running at the same time cannot fill it twice.
     // shortcut: if the server dies between claim and fill the order stays 'filling'; add a sweep if that ever happens
     const claim = await orders().updateOne({ _id: o._id, status: 'open' }, { $set: { status: 'filling' } })
@@ -56,7 +56,7 @@ export async function checkUser(userId) {
 
   for (const a of activeAlerts) {
     const price = prices[a.symbol]
-    if (!alertTriggered(a, price)) continue
+    if (price == null || !alertTriggered(a, price)) continue
     await alerts().updateOne(
       { _id: a._id, status: 'active' },
       { $set: { status: 'triggered', triggered_price: price, triggered_at: new Date(), notified: false } }

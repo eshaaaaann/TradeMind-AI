@@ -71,3 +71,13 @@ export async function runAtomic(work) {
     await session.endSession()
   }
 }
+
+/** Unique usernames and emails, so two simultaneous sign-ups cannot create duplicates. Logged, not fatal, if old data already has duplicates. */
+export async function ensureIndexes() {
+  try {
+    await users().createIndex({ username: 1 }, { unique: true })
+    await users().createIndex({ email: 1 }, { unique: true })
+  } catch (err) {
+    console.error(' * Could not create unique user indexes:', err.message)
+  }
+}

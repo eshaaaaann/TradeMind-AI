@@ -128,6 +128,9 @@ router.post('/journal', requireAuth, async (req, res) => {
   const symbol = String(data.symbol ?? '').trim().toUpperCase() || null
   if (symbol && !SYMBOL_RE.test(symbol)) return res.status(400).json({ error: 'Invalid symbol' })
 
+  const doc = await journalEntries().findOne({ user_id: req.userId }, { projection: { entries: 1 } })
+  if ((doc?.entries?.length || 0) >= 1000) return res.status(409).json({ error: 'Journal is full (1,000 entries). Delete some to add more.' })
+
   let sentimentContext = null
   if (symbol) {
     const s = analyzeSymbol(symbol)

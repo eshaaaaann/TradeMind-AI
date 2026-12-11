@@ -16,6 +16,7 @@ import watchlistRoutes from './routes/watchlist.js'
 import orderRoutes from './routes/orders.js'
 import alertRoutes, { notificationsRouter } from './routes/alerts.js'
 import assistantRoutes from './routes/assistant.js'
+import { rateLimit } from './middleware/rateLimit.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FRONTEND_DIST = path.resolve(here, '../../frontend/dist')
@@ -23,9 +24,12 @@ const FRONTEND_DIST = path.resolve(here, '../../frontend/dist')
 export function createApp() {
   const app = express()
   app.disable('x-powered-by')
+  app.set('trust proxy', 1) // behind Render's proxy, so req.ip is the real client
   app.use(cors({ origin: true, credentials: true }))
   app.use(express.json({ limit: '100kb' }))
 
+  app.use('/api', rateLimit({ windowMs: 60_000, max: 300 }))
+  app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, max: 40, message: 'Too many sign-in attempts. Try again in 15 minutes.' }))
   app.use('/api/auth', authRoutes)
   app.use('/api/market', marketRoutes)
   app.use('/api/news', newsRoutes)
@@ -64,7 +68,7 @@ export function createApp() {
       return res.status(err.status).json({ error: err.message })
     }
     console.error(err)
-    return res.status(500).json({ error: String(err?.message || err) })
+    return res.status(500).json({ error: 'Something went wrong on the server.' })
   })
 
   return app

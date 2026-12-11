@@ -9,7 +9,7 @@
 import crypto from 'node:crypto'
 import { ObjectId } from 'mongodb'
 import { portfolios, transactions, journalEntries, runAtomic } from '../db.js'
-import { getPrice } from './marketData.js'
+import { getPrice, getTradePrice } from './marketData.js'
 import { getPortfolio, sharesOf, avgCostOf, valuation, recordSnapshot } from './portfolioService.js'
 import { HttpError, round } from '../utils/common.js'
 
@@ -30,7 +30,8 @@ function txHash(userId, side, symbol, quantity, timestamp) {
  * `via` labels orders that came from a limit or stop order.
  */
 export async function execute(userId, side, symbol, quantity, { price: fillPrice, via = 'market' } = {}) {
-  const price = fillPrice ?? (await getPrice(symbol))
+  const price = fillPrice ?? (await getTradePrice(symbol))
+  if (price == null) throw new HttpError(503, 'Live prices are unavailable right now. Try again in a minute.')
   const amount = round(price * quantity)
   await getPortfolio(userId) // make sure a portfolio exists
 

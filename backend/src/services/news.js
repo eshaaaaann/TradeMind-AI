@@ -1,5 +1,5 @@
 import { config } from '../config.js'
-import { fetchJson, round } from '../utils/common.js'
+import { fetchJson, round, setCapped } from '../utils/common.js'
 import { analyzeText } from './finbert.js'
 
 /*
@@ -59,7 +59,7 @@ async function finnhubGet(path, params) {
   const qs = new URLSearchParams({ ...params, token: config.finnhubKey })
   const res = await fetchJson(`https://finnhub.io/api/v1/${path}?${qs}`, { timeoutMs: 8000 })
   if (!res || res.status !== 200 || !Array.isArray(res.body)) return null
-  newsCache.set(key, { at: Date.now(), data: res.body })
+  setCapped(newsCache, key, { at: Date.now(), data: res.body })
   return res.body
 }
 
@@ -141,10 +141,10 @@ export async function fetchFinancialNews(query = '', category = 'business', page
       raw = await companyNews(q.toUpperCase())
     }
     if (raw === null || (q && raw.length === 0)) {
-      let [feed, keywords] = CATEGORY_SOURCES[category] || ['general', []]
+      let [feed, keywords] = Object.hasOwn(CATEGORY_SOURCES, category) ? CATEGORY_SOURCES[category] : ['general', []]
       if (q) {
         feed = 'general'
-        keywords = q.toLowerCase().split(/\s+/).filter(Boolean)
+        keywords = [...new Set(q.slice(0, 100).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 5)
       }
       raw = await finnhubGet('news', { category: feed })
       if (raw !== null && keywords.length) {

@@ -44,7 +44,7 @@ router.get('/quote/:symbol', async (req, res) => {
 router.get('/chart/:symbol', async (req, res) => {
   const sym = cleanSymbol(req.params.symbol)
   if (!sym) return res.status(400).json({ error: 'Invalid symbol' })
-  const resolution = String(req.query.resolution || 'D')
+  const resolution = ['1', '5', '15', '30', '60', 'D', 'W', 'M'].includes(String(req.query.resolution)) ? String(req.query.resolution) : 'D'
   return res.json({ symbol: sym, data: await getCandles(sym, resolution) })
 })
 
