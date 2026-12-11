@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Newspaper, Gauge, ArrowLeftRight, Briefcase, NotebookPen, LogOut } from 'lucide-react'
+import { LayoutDashboard, Newspaper, Gauge, ArrowLeftRight, Briefcase, NotebookPen, MessageSquareText, LogOut } from 'lucide-react'
 import Logo from './Logo'
 import { cx } from './ui'
 import { useAuth } from '../context/AuthContext'
@@ -19,6 +19,7 @@ const NAV = [
       { to: '/trade', label: 'Trade', icon: ArrowLeftRight },
       { to: '/portfolio', label: 'Portfolio', icon: Briefcase },
       { to: '/insights', label: 'Insights and journal', icon: NotebookPen },
+      { to: '/assistant', label: 'Assistant', icon: MessageSquareText },
     ],
   },
 ]

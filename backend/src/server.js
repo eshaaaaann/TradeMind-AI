@@ -1,6 +1,7 @@
 import { createApp } from './app.js'
 import { config } from './config.js'
 import { pingDatabase, getClient } from './db.js'
+import { checkUser, usersWithPending } from './services/orders.js'
 
 const app = createApp()
 
@@ -16,6 +17,16 @@ const server = app.listen(config.port, async () => {
     console.log(' * Sign-in and trading need the database; the server keeps running and will connect once it is up.\n')
   }
 })
+
+// Fill limit/stop orders and trigger price alerts once a minute, even when nobody has the app open
+const watcher = setInterval(async () => {
+  try {
+    for (const userId of await usersWithPending()) await checkUser(userId)
+  } catch {
+    /* database down: try again next minute */
+  }
+}, 60_000)
+watcher.unref()
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

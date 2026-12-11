@@ -14,9 +14,9 @@ const api = axios.create({
   timeout: IS_HOSTED ? 90000 : 20000,
 })
 
-/** Show a toast from anywhere: notify('Saved') or notify('Failed', 'error') */
-export function notify(message, tone = 'info') {
-  window.dispatchEvent(new CustomEvent('tm:toast', { detail: { message, tone } }))
+/** Show a toast from anywhere: notify('Saved') or notify('Failed', 'error'); duration in ms is optional */
+export function notify(message, tone = 'info', duration) {
+  window.dispatchEvent(new CustomEvent('tm:toast', { detail: { message, tone, duration } }))
 }
 
 /** Human-readable message for any request error */

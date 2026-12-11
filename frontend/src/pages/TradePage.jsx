@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import api, { errorMessage, notify } from '../api/client'
 import useLoad from '../lib/useLoad'
-import { money, pct, num, sentenceCase } from '../lib/format'
+import { money, pct, num, sentenceCase, dateTime } from '../lib/format'
 import { PageHeader, Panel, PanelHeader, Button, ButtonLink, Segmented, Ticker, Delta, Empty, Skeleton, Notice, Modal, cx } from '../components/ui'
 import SentimentScale from '../components/SentimentScale'
 import GradientPanel from '../components/GradientPanel'
@@ -12,6 +12,101 @@ import TradesTable from '../components/TradesTable'
 
 const SYMBOL_RE = /^[A-Z][A-Z0-9.-]{0,9}$/
 const POPULAR = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'TSLA', 'META', 'JPM']
+const PRICE_RE = /^\d{0,7}(\.\d{0,2})?$/
+
+const orderName = (o) => (o.type === 'stop' ? 'Stop-loss' : `Limit ${o.side}`)
+
+/** Reload when an order fills or an alert triggers in the background (see useNotifications) */
+function useAccountChanged(handler) {
+  const ref = useRef(handler)
+  ref.current = handler
+  useEffect(() => {
+    const on = () => ref.current()
+    window.addEventListener('tm:account-changed', on)
+    return () => window.removeEventListener('tm:account-changed', on)
+  }, [])
+}
+
+function PriceAlerts({ symbol, price }) {
+  const alerts = useLoad(() => api.get('/alerts').then((r) => r.data), [])
+  const [target, setTarget] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  useAccountChanged(alerts.reload)
+
+  const value = parseFloat(target)
+  const valid = value > 0 && price && value !== price
+
+  const save = async (e) => {
+    e.preventDefault()
+    if (!valid) return
+    setSaving(true)
+    setError('')
+    try {
+      const a = (await api.post('/alerts', { symbol, target_price: value })).data
+      notify(`Alert set: ${a.symbol} ${a.direction} ${money(a.target_price)}`, 'success')
+      setTarget('')
+      alerts.reload()
+    } catch (err) {
+      setError(errorMessage(err, 'The alert could not be saved.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async (id) => {
+    try {
+      await api.delete(`/alerts/${id}`)
+      alerts.setData((list) => list.filter((a) => a._id !== id))
+    } catch (err) {
+      notify(errorMessage(err), 'error')
+    }
+  }
+
+  return (
+    <Panel className="p-5">
+      <h2 className="text-md font-medium text-fg">Price alerts</h2>
+      <form onSubmit={save} className="mt-3 flex gap-2">
+        <label htmlFor="alert-price" className="sr-only">Alert price for {symbol}</label>
+        <input
+          id="alert-price"
+          inputMode="decimal"
+          className="field num flex-1"
+          placeholder={price ? `${symbol} price, e.g. ${(price * 1.05).toFixed(2)}` : 'Price'}
+          value={target}
+          onChange={(e) => PRICE_RE.test(e.target.value) && setTarget(e.target.value)}
+        />
+        <Button type="submit" disabled={!valid} loading={saving}>Set alert</Button>
+      </form>
+      <p className="mt-2 text-xs text-fg-3">
+        {valid
+          ? `You'll be notified when ${symbol} ${value > price ? 'rises' : 'falls'} to ${money(value)}.`
+          : `You'll be notified in the app when ${symbol} reaches this price.`}
+      </p>
+      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+      {alerts.data?.length > 0 && (
+        <ul className="mt-4 divide-y divide-line border-t border-line">
+          {alerts.data.map((a) => (
+            <li key={a._id} className="flex items-center gap-3 py-2 text-sm">
+              <Ticker className="w-14 shrink-0">{a.symbol}</Ticker>
+              <span className="num flex-1 text-fg-2">
+                {a.direction === 'above' ? 'Above' : 'Below'} {money(a.target_price)}
+              </span>
+              {a.status === 'triggered' && <span className="text-xs text-brass">Reached {dateTime(a.triggered_at)}</span>}
+              <button
+                onClick={() => remove(a._id)}
+                className="rounded-ctl p-1 text-fg-3 transition-colors hover:bg-ink-800 hover:text-fg"
+                aria-label={`Remove ${a.symbol} alert at ${money(a.target_price)}`}
+              >
+                <X size={14} strokeWidth={1.75} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
 
 function SymbolPicker({ value, onPick }) {
   const [text, setText] = useState(value)
@@ -122,6 +217,8 @@ export default function TradePage() {
   const [symbol, setSymbol] = useState(SYMBOL_RE.test(initialSymbol) ? initialSymbol : 'AAPL')
   const [side, setSide] = useState(params.get('side') === 'sell' ? 'sell' : 'buy')
   const [qty, setQty] = useState('')
+  const [orderType, setOrderType] = useState('market')
+  const [trigger, setTrigger] = useState('')
   const [reviewing, setReviewing] = useState(false)
   const [placing, setPlacing] = useState(false)
   const [orderError, setOrderError] = useState('')
@@ -131,6 +228,8 @@ export default function TradePage() {
   const portfolio = useLoad(() => api.get('/portfolio/').then((r) => r.data), [])
   const txns = useLoad(() => api.get('/trade/transactions', { params: { limit: 20 } }).then((r) => r.data), [])
   const sentiment = useLoad(() => api.get(`/sentiment/analyze/${symbol}`).then((r) => r.data), [symbol])
+  const openOrders = useLoad(() => api.get('/orders', { params: { status: 'open' } }).then((r) => r.data), [])
+  useAccountChanged(() => Promise.all([portfolio.reload(), txns.reload(), openOrders.reload()]))
 
   const pickSymbol = (s) => {
     setSymbol(s)
@@ -141,8 +240,25 @@ export default function TradePage() {
 
   const pickSide = (s) => {
     setSide(s)
+    if (s === 'buy' && orderType === 'stop') setOrderType('market')
     setOrderError('')
     setParams({ symbol, ...(s === 'sell' ? { side: s } : {}) }, { replace: true })
+  }
+
+  const pickType = (t) => {
+    setOrderType(t)
+    setOrderError('')
+    if (t === 'stop' && side === 'buy') pickSide('sell')
+  }
+
+  const cancelOrder = async (id) => {
+    try {
+      await api.delete(`/orders/${id}`)
+      openOrders.setData((list) => list.filter((o) => o._id !== id))
+      notify('Order cancelled')
+    } catch (err) {
+      notify(errorMessage(err), 'error')
+    }
   }
 
   const price = quote.data?.current
@@ -150,28 +266,46 @@ export default function TradePage() {
   const position = portfolio.data?.holdings?.find((h) => h.symbol === symbol)
   const owned = position?.shares || 0
   const shares = /^\d+$/.test(qty) ? parseInt(qty, 10) : 0
-  const total = price && shares ? Math.round(price * shares * 100) / 100 : 0
-  const maxShares = side === 'buy' ? (price ? Math.floor(cash / price) : 0) : owned
+  const waits = orderType !== 'market'
+  const triggerPrice = parseFloat(trigger) || 0
+  const unitPrice = waits ? triggerPrice : price
+  const total = unitPrice && shares ? Math.round(unitPrice * shares * 100) / 100 : 0
+  const maxShares = side === 'buy' ? (unitPrice ? Math.floor(cash / unitPrice) : 0) : owned
+  const triggerLabel = orderType === 'stop' ? 'Stop price' : 'Limit price'
+  // A limit already at or better than the market fills straight away
+  const fillsNow =
+    waits && triggerPrice > 0 && price &&
+    (orderType === 'stop' ? price <= triggerPrice : side === 'buy' ? price <= triggerPrice : price >= triggerPrice)
 
   let problem = ''
-  if (qty && !/^\d+$/.test(qty)) problem = 'Enter a whole number of shares.'
+  if (waits && trigger && !(triggerPrice > 0)) problem = `Enter a ${triggerLabel.toLowerCase()} above zero.`
+  else if (qty && !/^\d+$/.test(qty)) problem = 'Enter a whole number of shares.'
   else if (qty && shares < 1) problem = 'Enter at least 1 share.'
   else if (side === 'buy' && total > cash) problem = `This order costs ${money(total)} but you have ${money(cash)} in cash.`
   else if (side === 'sell' && shares > owned) problem = owned ? `You own ${num(owned)} shares of ${symbol}.` : `You don't own any ${symbol}.`
 
-  const canReview = !!price && shares > 0 && !problem && !portfolio.loading
+  const canReview = !!price && shares > 0 && !problem && !portfolio.loading && (!waits || triggerPrice > 0)
 
   const place = async () => {
     setPlacing(true)
     setOrderError('')
     try {
-      const res = await api.post(`/trade/${side}`, { symbol, quantity: shares })
-      const fill = res.data
-      setLastFill(fill)
+      if (waits) {
+        const o = (await api.post('/orders', { symbol, quantity: shares, side, type: orderType, trigger_price: triggerPrice })).data
+        const name = `${orderName(o)} ${num(o.quantity)} ${o.symbol} at ${money(o.trigger_price)}`
+        if (o.status === 'filled') notify(`${name} filled at ${money(o.filled_price)}`, 'success')
+        else if (o.status === 'rejected') setOrderError(`${name} could not fill: ${o.reason}`)
+        else notify(`${name} placed. It fills when the price gets there.`, 'success')
+        setLastFill(null)
+        setTrigger('')
+      } else {
+        const fill = (await api.post(`/trade/${side}`, { symbol, quantity: shares })).data
+        setLastFill(fill)
+        notify(fill.message, 'success')
+      }
       setReviewing(false)
       setQty('')
-      notify(fill.message, 'success')
-      await Promise.all([portfolio.reload(), txns.reload(), quote.reload()])
+      await Promise.all([portfolio.reload(), txns.reload(), quote.reload(), openOrders.reload()])
     } catch (err) {
       setOrderError(errorMessage(err, 'The order could not be placed.'))
       setReviewing(false)
@@ -184,7 +318,7 @@ export default function TradePage() {
 
   return (
     <>
-      <PageHeader title="Trade" meta="Orders fill instantly at the current quote. Prices refresh every minute." />
+      <PageHeader title="Trade" meta="Market orders fill instantly at the current quote. Limit and stop-loss orders wait for your price." />
 
       <div className="grid gap-4 lg:grid-cols-12">
         <Panel className="p-5 lg:col-span-7">
@@ -274,9 +408,49 @@ export default function TradePage() {
             </div>
           </div>
 
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <span className="label">Order type</span>
+              <Segmented
+                label="Order type"
+                className="w-full [&>button]:flex-1"
+                options={[
+                  { value: 'market', label: 'Market' },
+                  { value: 'limit', label: 'Limit' },
+                  { value: 'stop', label: 'Stop-loss' },
+                ]}
+                value={orderType}
+                onChange={pickType}
+              />
+            </div>
+            {waits && (
+              <div>
+                <label className="label" htmlFor="trigger">{triggerLabel}</label>
+                <input
+                  id="trigger"
+                  inputMode="decimal"
+                  className="field num"
+                  placeholder={price ? price.toFixed(2) : '0.00'}
+                  value={trigger}
+                  onChange={(e) => PRICE_RE.test(e.target.value) && setTrigger(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+          {waits && (
+            <p className="mt-2 text-xs text-fg-3">
+              {orderType === 'stop'
+                ? `Sells at the market price once ${symbol} falls to your stop price, to limit a loss.`
+                : side === 'buy'
+                  ? `Buys once ${symbol} falls to your limit price or lower.`
+                  : `Sells once ${symbol} rises to your limit price or higher.`}
+              {fillsNow && ' The price is already there, so this fills straight away.'}
+            </p>
+          )}
+
           <dl className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
             <div className="flex justify-between">
-              <dt className="text-fg-2">Estimated {side === 'buy' ? 'cost' : 'proceeds'}</dt>
+              <dt className="text-fg-2">{waits ? 'At your price' : 'Estimated'} {side === 'buy' ? 'cost' : 'proceeds'}</dt>
               <dd className="num text-md font-medium text-fg">{money(total)}</dd>
             </div>
             <div className="flex justify-between">
@@ -304,7 +478,7 @@ export default function TradePage() {
             disabled={!canReview}
             onClick={() => setReviewing(true)}
           >
-            Review {sideLabel.toLowerCase()} order
+            Review {waits ? (orderType === 'stop' ? 'stop-loss' : `limit ${side}`) : sideLabel.toLowerCase()} order
           </Button>
         </Panel>
 
@@ -344,6 +518,8 @@ export default function TradePage() {
             )}
           </Panel>
 
+          <PriceAlerts symbol={symbol} price={price} />
+
           <GradientPanel score={sentiment.data?.sentiment_score ?? null} contentClassName="p-2">
             <LiquidGlass radius={6} tint={0.3} className="flex-1 p-5">
               <div className="flex items-baseline justify-between">
@@ -373,6 +549,32 @@ export default function TradePage() {
       </div>
 
       <Panel className="mt-4">
+        <PanelHeader title="Open orders" meta="Limit and stop-loss orders waiting for their price. Checked every minute." />
+        <div className="px-5 pb-4 pt-2">
+          {openOrders.error ? (
+            <Notice tone="error" className="my-2">{openOrders.error}</Notice>
+          ) : !openOrders.data ? (
+            <Skeleton className="h-8" />
+          ) : openOrders.data.length === 0 ? (
+            <p className="py-2 text-sm text-fg-3">No open orders. Choose Limit or Stop-loss on the order ticket to place one.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {openOrders.data.map((o) => (
+                <li key={o._id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
+                  <span className={cx('w-24 font-medium', o.side === 'buy' ? 'text-up' : 'text-down')}>{orderName(o)}</span>
+                  <span className="num flex-1 text-fg">
+                    {num(o.quantity)} <Ticker>{o.symbol}</Ticker> at {money(o.trigger_price)}
+                  </span>
+                  <span className="text-xs text-fg-3">Placed {dateTime(o.created_at)}</span>
+                  <Button size="sm" variant="danger" onClick={() => cancelOrder(o._id)}>Cancel</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
+
+      <Panel className="mt-4">
         <PanelHeader title="Order history" meta="Your 20 most recent orders" />
         <div className="px-5 pb-3 pt-2">
           {txns.error ? (
@@ -387,7 +589,7 @@ export default function TradePage() {
         </div>
       </Panel>
 
-      <Modal open={reviewing} onClose={() => !placing && setReviewing(false)} title={`Confirm ${sideLabel.toLowerCase()} order`}>
+      <Modal open={reviewing} onClose={() => !placing && setReviewing(false)} title={`Confirm ${waits ? (orderType === 'stop' ? 'stop-loss' : `limit ${side}`) : sideLabel.toLowerCase()} order`}>
         <dl className="space-y-3 text-sm">
           <div className="flex justify-between">
             <dt className="text-fg-2">Order</dt>
@@ -396,23 +598,33 @@ export default function TradePage() {
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-fg-2">Price per share</dt>
-            <dd className="num text-fg">{money(price)}</dd>
+            <dt className="text-fg-2">{waits ? triggerLabel : 'Price per share'}</dt>
+            <dd className="num text-fg">{money(unitPrice)}</dd>
           </div>
+          {waits && (
+            <div className="flex justify-between">
+              <dt className="text-fg-2">Current price</dt>
+              <dd className="num text-fg-2">{money(price)}</dd>
+            </div>
+          )}
           <div className="flex justify-between border-t border-line pt-3">
-            <dt className="text-fg">Estimated {side === 'buy' ? 'cost' : 'proceeds'}</dt>
+            <dt className="text-fg">{waits ? 'At your price' : 'Estimated'} {side === 'buy' ? 'cost' : 'proceeds'}</dt>
             <dd className="num text-md font-medium text-fg">{money(total)}</dd>
           </div>
         </dl>
         <p className="mt-4 text-xs text-fg-3">
-          Simulated order with virtual cash. It fills at the server's current quote, which can differ slightly if the price refreshed.
+          {waits
+            ? fillsNow
+              ? 'The price is already there, so this fills straight away at the current quote.'
+              : "Simulated order with virtual cash. It stays open until the price gets there, then fills at that minute's quote. Cash and shares are checked again when it fills."
+            : "Simulated order with virtual cash. It fills at the server's current quote, which can differ slightly if the price refreshed."}
         </p>
         <div className="mt-5 flex gap-2">
           <Button className="flex-1" onClick={() => setReviewing(false)} disabled={placing}>
             Cancel
           </Button>
           <Button variant={side === 'buy' ? 'buy' : 'sell'} className="flex-1" onClick={place} loading={placing}>
-            {sideLabel} {num(shares)} {symbol}
+            {waits ? 'Place order' : `${sideLabel} ${num(shares)} ${symbol}`}
           </Button>
         </div>
       </Modal>
