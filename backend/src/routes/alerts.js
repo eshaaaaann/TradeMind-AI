@@ -46,6 +46,11 @@ router.post('/', async (req, res) => {
     created_at: new Date(),
   }
   alert._id = (await alerts().insertOne(alert)).insertedId
+  // Parallel requests can pass the check above together; undo this one if the cap was overshot
+  if ((await alerts().find({ user_id: req.userId, status: 'active' }).toArray()).length > MAX_ACTIVE) {
+    await alerts().deleteOne({ _id: alert._id })
+    return res.status(409).json({ error: `You can have at most ${MAX_ACTIVE} active alerts` })
+  }
   return res.status(201).json(serialize(alert))
 })
 

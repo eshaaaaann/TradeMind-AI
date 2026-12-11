@@ -35,7 +35,8 @@ function orderEndpoint(side) {
       })
     } catch (err) {
       if (err instanceof HttpError) return res.status(err.status).json({ error: err.message })
-      return res.status(500).json({ error: `Order failed: ${err.message}` })
+      console.error(err)
+      return res.status(500).json({ error: 'Order failed. Try again.' })
     }
   }
 }

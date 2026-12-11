@@ -201,3 +201,41 @@ test('errors keep the {error} shape', async () => {
   assert.ok((await res.json()).error)
   assert.equal((await call('GET', '/does-not-exist')).status, 404)
 })
+
+test('security: scrypt hashes, legacy upgrade, password change ends old tokens, backtest ownership, chart resolution', async () => {
+  const { users } = await import('../src/db.js')
+  const crypto = await import('node:crypto')
+
+  // New accounts get a salted scrypt hash
+  const reg = await call('POST', '/auth/register', { username: 'sec_user', email: 'sec@x.com', password: 'secret1' }, false)
+  assert.equal(reg.status, 201)
+  const oldToken = reg.body.access_token
+  assert.match((await users().findOne({ username: 'sec_user' })).password, /^scrypt\$/)
+
+  // A legacy unsalted SHA-256 account still signs in and is upgraded on that login
+  const legacy = crypto.createHash('sha256').update('legacy1').digest('hex')
+  await users().insertOne({ username: 'old_user', email: 'old@x.com', password: legacy, role: 'user', created_at: new Date() })
+  assert.equal((await call('POST', '/auth/login', { username: 'old_user', password: 'legacy1' }, false)).status, 200)
+  assert.match((await users().findOne({ username: 'old_user' })).password, /^scrypt\$/)
+
+  // Changing the password ends the old token
+  const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' })
+  await new Promise((r) => setTimeout(r, 2100)) // token iat has 1 s resolution
+  const upd = await fetch(`${base}/auth/update-password`, { method: 'PUT', headers: auth(oldToken), body: JSON.stringify({ current_password: 'secret1', new_password: 'secret2' }) })
+  assert.equal(upd.status, 200)
+  assert.equal((await fetch(`${base}/auth/profile`, { headers: auth(oldToken) })).status, 401)
+  assert.equal((await fetch(`${base}/auth/profile`, { headers: auth((await upd.json()).access_token) })).status, 200)
+
+  // Backtest results are private to their owner
+  const run = await call('POST', '/backtest/run', { strategy: 'ma_crossover', symbol: 'AAPL', start_date: '2025-01-01', end_date: '2025-12-01' })
+  assert.equal(run.status, 201)
+  assert.equal((await call('GET', `/backtest/results/${run.body.result_id}`, null, false)).status, 401)
+  assert.equal((await call('GET', `/backtest/results/${run.body.result_id}`)).status, 200)
+  const other = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'sec_user', password: 'secret2' }) })
+  assert.equal((await fetch(`${base}/backtest/results/${run.body.result_id}`, { headers: auth((await other.json()).access_token) })).status, 404)
+  assert.equal((await call('POST', '/backtest/run', { strategy: 'ma_crossover', symbol: 'bad symbol!', start_date: '2025-01-01', end_date: '2025-12-01' })).status, 400)
+
+  // Odd chart resolutions fall back to daily instead of creating cache keys
+  assert.equal((await call('GET', '/market/chart/AAPL?resolution=zzz', null, false)).status, 200)
+  assert.equal((await call('GET', '/news/financial-news?category=__proto__', null, false)).status, 200)
+})

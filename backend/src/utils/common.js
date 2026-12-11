@@ -98,3 +98,9 @@ export class HttpError extends Error {
     this.status = status
   }
 }
+
+/** Insert into a cache Map, dropping the oldest entry past the cap so callers cannot grow it without limit */
+export function setCapped(map, key, value, max = 500) {
+  if (map.size >= max && !map.has(key)) map.delete(map.keys().next().value)
+  map.set(key, value)
+}

@@ -9,7 +9,7 @@
  * deterministic simulation so the demo always works.
  */
 import { config } from '../config.js'
-import { hashString, round, fetchJson, localDateString } from '../utils/common.js'
+import { hashString, round, fetchJson, localDateString, setCapped } from '../utils/common.js'
 
 const QUOTE_TTL_MS = 60_000
 const CANDLE_TTL_MS = 600_000
@@ -68,9 +68,17 @@ export async function getQuote(symbol) {
   const cached = quoteCache.get(sym)
   const now = Date.now()
   if (cached && now - cached.at < QUOTE_TTL_MS) return { ...cached.quote }
-  const quote = (await finnhubQuote(sym)) || simulatedQuote(sym)
-  quoteCache.set(sym, { at: now, quote })
+  const live = await finnhubQuote(sym)
+  // With a live key, a failed lookup reuses the last real quote rather than inventing a price
+  const quote = live || (config.finnhubKey !== 'demo' && cached?.quote.source === 'live' ? { ...cached.quote, source: 'stale' } : simulatedQuote(sym))
+  setCapped(quoteCache, sym, { at: now, quote })
   return { ...quote }
+}
+
+/** Price to fill trades at. With a live key, null when only a made-up price is available. */
+export async function getTradePrice(symbol) {
+  const q = await getQuote(symbol)
+  return config.finnhubKey !== 'demo' && q.source === 'simulated' ? null : q.current
 }
 
 export async function getPrice(symbol) {
@@ -131,6 +139,6 @@ export async function getCandles(symbol, resolution = 'D') {
   if (cached && now - cached.at < CANDLE_TTL_MS) return [...cached.candles]
   let candles = await finnhubCandles(sym, resolution)
   if (!candles) candles = simulatedCandles(sym, 365, await getPrice(sym))
-  candleCache.set(key, { at: now, candles })
+  setCapped(candleCache, key, { at: now, candles })
   return [...candles]
 }
