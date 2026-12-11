@@ -4,10 +4,12 @@ import { Menu, X } from 'lucide-react'
 import Sidebar from './Sidebar'
 import Logo from './Logo'
 import { cx } from './ui'
+import useNotifications from '../lib/useNotifications'
 
 export default function Layout() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  useNotifications()
 
   // Close the mobile drawer on navigation and on Escape
   useEffect(() => setOpen(false), [location.pathname])

@@ -15,7 +15,7 @@ export default function Toasts() {
       timers.delete(id)
     }
     const onToast = (e) => {
-      const { message, tone = 'info' } = e.detail || {}
+      const { message, tone = 'info', duration } = e.detail || {}
       if (!message) return
       const id = ++seq.current
       setItems((list) => {
@@ -23,7 +23,7 @@ export default function Toasts() {
         if (list.some((t) => t.message === message)) return list
         return [...list.slice(-3), { id, message, tone }]
       })
-      timers.set(id, setTimeout(() => dismiss(id), tone === 'error' ? 6000 : 3500))
+      timers.set(id, setTimeout(() => dismiss(id), duration || (tone === 'error' ? 6000 : 3500)))
     }
     window.addEventListener('tm:toast', onToast)
     window.__tmDismissToast = dismiss

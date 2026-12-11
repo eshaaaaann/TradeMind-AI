@@ -33,6 +33,8 @@ export const watchlists = () => collection('watchlists')
 export const journalEntries = () => collection('journal_entries')
 export const portfolioSnapshots = () => collection('portfolio_snapshots')
 export const backtests = () => collection('backtests')
+export const orders = () => collection('orders')
+export const alerts = () => collection('price_alerts')
 
 export async function pingDatabase() {
   await getDb().command({ ping: 1 })

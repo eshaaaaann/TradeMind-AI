@@ -12,7 +12,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "demo": "node test/memory-server.js",
-    "test": "node --test test/api.test.js test/news.test.js"
+    "test": "node --test test/api.test.js test/news.test.js test/orders.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

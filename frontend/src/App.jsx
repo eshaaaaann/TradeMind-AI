@@ -14,6 +14,7 @@ const SentimentPage = lazy(() => import('./pages/SentimentPage'))
 const TradePage = lazy(() => import('./pages/TradePage'))
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage'))
 const InsightsPage = lazy(() => import('./pages/InsightsPage'))
+const AssistantPage = lazy(() => import('./pages/AssistantPage'))
 import { useAuth } from './context/AuthContext'
 
 function GuestOnly({ children }) {
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="trade" element={<TradePage />} />
           <Route path="portfolio" element={<PortfolioPage />} />
           <Route path="insights" element={<InsightsPage />} />
+          <Route path="assistant" element={<AssistantPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

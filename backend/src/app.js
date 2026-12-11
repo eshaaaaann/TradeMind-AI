@@ -13,6 +13,9 @@ import portfolioRoutes from './routes/portfolio.js'
 import insightsRoutes from './routes/insights.js'
 import backtestRoutes from './routes/backtest.js'
 import watchlistRoutes from './routes/watchlist.js'
+import orderRoutes from './routes/orders.js'
+import alertRoutes, { notificationsRouter } from './routes/alerts.js'
+import assistantRoutes from './routes/assistant.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const FRONTEND_DIST = path.resolve(here, '../../frontend/dist')
@@ -32,6 +35,10 @@ export function createApp() {
   app.use('/api/insights', insightsRoutes)
   app.use('/api/backtest', backtestRoutes)
   app.use('/api/watchlist', watchlistRoutes)
+  app.use('/api/orders', orderRoutes)
+  app.use('/api/alerts', alertRoutes)
+  app.use('/api/notifications', notificationsRouter)
+  app.use('/api/assistant', assistantRoutes)
 
   app.get('/api', (_req, res) => res.json({ message: 'TradeMind API is running' }))
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }))
